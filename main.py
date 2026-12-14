@@ -158,6 +158,14 @@ def insert_wanted_movie(title, tmdb_id, poster_url, overview, release_date, is_a
     conn.close()
     return wanted_movie_id
 
+def update_wanted_movie_is_available(title, is_available):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE wanted_movies SET is_available = ?, last_updated = ? WHERE title = ?",
+                   (1 if is_available else 0, datetime.now().strftime('%Y-%m-%d %H:%M:%S'), title))
+    conn.commit()
+    conn.close()
+
 def get_wanted_movie_by_title(title):
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -293,6 +301,18 @@ def get_series_status(tmdb_id):
     except:
         return "Unknown"
 
+def fetch_movie_details(tmdb_id):
+    """Fetch full details for a movie by TMDb id."""
+    url = get_api_url('tmdb', f'movie/{tmdb_id}')
+    if not url:
+        return None
+    try:
+        r = requests.get(url)
+        r.raise_for_status()
+        return r.json()
+    except:
+        return None
+
 def search_tmdb_movie(query):
     """Search TMDb for a movie by title. Returns the best match or None."""
     search_url = get_api_url('tmdb', f'search/movie?query={requests.utils.quote(query)}')
@@ -307,6 +327,18 @@ def search_tmdb_movie(query):
     except:
         pass
     return None
+
+def search_tmdb_movies(query):
+    """Search TMDb for movies by title. Returns a list of results."""
+    search_url = get_api_url('tmdb', f'search/movie?query={requests.utils.quote(query)}')
+    if not search_url:
+        return []
+    try:
+        r = requests.get(search_url)
+        r.raise_for_status()
+        return r.json().get('results', [])
+    except:
+        return []
 
 def movie_has_release(tmdb_id):
     """Check whether a movie has a digital/physical/streaming release (not just theaters).
@@ -817,7 +849,19 @@ def ignored_shows():
 
 @app.route('/movies')
 def movies():
-    movies_list = [dict(m) for m in get_wanted_movies()]
+    movies_list = []
+    for m in get_wanted_movies():
+        movie = dict(m)
+        if movie.get('tmdb_id'):
+            # Refresh availability: a movie becomes available once TMDb
+            # reports a digital/physical/streaming release for it.
+            is_available = movie_has_release(movie['tmdb_id'])
+            if is_available is None:
+                is_available = movie.get('release_date') is not None
+            if (1 if is_available else 0) != movie.get('is_available'):
+                update_wanted_movie_is_available(movie['title'], 1 if is_available else 0)
+            movie['is_available'] = 1 if is_available else 0
+        movies_list.append(movie)
     return render_template('movies.html', movies=movies_list)
 
 @app.route('/add_movie', methods=['POST'])
@@ -826,40 +870,71 @@ def add_movie():
     if not title:
         return render_template('movies.html', movies=[dict(m) for m in get_wanted_movies()], error='Movie title is required.')
 
-    result = search_tmdb_movie(title)
-    if not result:
+    # If the input is a TMDB id, add that movie directly.
+    if title.isdigit():
+        tmdb_id = title
+        details = fetch_movie_details(tmdb_id)
+        if not details:
+            return render_template('movies.html', movies=[dict(m) for m in get_wanted_movies()], error=f'Could not find movie with TMDB id {tmdb_id}.')
+        release_date = details.get('release_date')
+        is_available = movie_has_release(tmdb_id)
+        if is_available is None:
+            is_available = release_date is not None
+        insert_wanted_movie(
+            details['title'],
+            tmdb_id,
+            f"https://image.tmdb.org/t/p/w500{details['poster_path']}" if details.get('poster_path') else None,
+            details.get('overview'),
+            release_date,
+            is_available
+        )
+        return redirect(url_for('movies'))
+
+    results = search_tmdb_movies(title)
+    if not results:
         return render_template('movies.html', movies=[dict(m) for m in get_wanted_movies()], error=f'No TMDb match found for "{title}".')
 
-    tmdb_id = str(result['id'])
-    details = None
-    try:
-        r = requests.get(get_api_url('tmdb', f'movie/{tmdb_id}'))
-        r.raise_for_status()
-        details = r.json()
-    except:
-        pass
+    candidates = []
+    for r in results[:20]:
+        year = None
+        if r.get('release_date'):
+            year = r['release_date'][:4]
+        elif r.get('first_air_date'):
+            year = r['first_air_date'][:4]
+        candidates.append({
+            'id': str(r['id']),
+            'title': r.get('title') or '',
+            'year': year,
+            'poster_url': f"https://image.tmdb.org/t/p/w500{r['poster_path']}" if r.get('poster_path') else None
+        })
 
-    if details:
-        release_date = details.get('release_date')
-    else:
-        release_date = None
+    return render_template('add_movie.html', query=title, results=candidates)
 
+@app.route('/add_movie_select', methods=['POST'])
+def add_movie_select():
+    tmdb_id = request.form.get('tmdb_id')
+    if not tmdb_id:
+        return render_template('movies.html', movies=[dict(m) for m in get_wanted_movies()], error='TMDB id is required.')
+
+    details = fetch_movie_details(tmdb_id)
+    if not details:
+        return render_template('movies.html', movies=[dict(m) for m in get_wanted_movies()], error=f'Could not find movie with TMDB id {tmdb_id}.')
+
+    release_date = details.get('release_date')
     is_available = movie_has_release(tmdb_id)
     if is_available is None:
-        # Couldn't check release details; fall back to whether a release date exists.
         is_available = release_date is not None
 
     insert_wanted_movie(
-        result['title'],
+        details['title'],
         tmdb_id,
-        f"https://image.tmdb.org/t/p/w500{result['poster_path']}" if result.get('poster_path') else None,
-        details.get('overview') if details else None,
+        f"https://image.tmdb.org/t/p/w500{details['poster_path']}" if details.get('poster_path') else None,
+        details.get('overview'),
         release_date,
         is_available
     )
 
     return redirect(url_for('movies'))
-
 
 def clean_host(host):
     """Strip a leading http:// or https:// from a host string."""

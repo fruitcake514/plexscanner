@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Add Movie - PlexiTrack{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-8">
+    <h1 class="text-3xl font-bold text-white mb-6"><i class="bi bi-film mr-2"></i> Choose a movie</h1>
+    <p class="text-gray-400 mb-6">Search results for "{{ query }}". Pick the movie you want to add.</p>
+
+    <div class="bg-gray-800 rounded-lg shadow-lg overflow-hidden">
+        <table class="min-w-full bg-gray-800 rounded-lg">
+            <thead>
+                <tr class="border-b border-gray-700">
+                    <th class="py-2 px-4 text-left text-white">Title</th>
+                    <th class="py-2 px-4 text-left text-white">Year</th>
+                    <th class="py-2 px-4 text-left text-white">Poster</th>
+                    <th class="py-2 px-4 text-left text-white"></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for result in results %}
+                <tr class="border-b border-gray-700">
+                    <td class="py-2 px-4 text-white">{{ result.title }}</td>
+                    <td class="py-2 px-4 text-white">{{ result.year or 'N/A' }}</td>
+                    <td class="py-2 px-4">
+                        {% if result.poster_url %}
+                        <img src="{{ result.poster_url }}" alt="{{ result.title }} poster" class="w-16 h-24 object-cover rounded">
+                        {% else %}
+                        <span class="text-gray-500">No poster</span>
+                        {% endif %}
+                    </td>
+                    <td class="py-2 px-4">
+                        <form method="post" action="{{ url_for('add_movie_select') }}">
+                            <input type="hidden" name="tmdb_id" value="{{ result.id }}">
+                            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1 px-3 rounded text-sm">Add</button>
+                        </form>
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <p class="mt-6"><a href="{{ url_for('movies') }}" class="text-blue-400 hover:underline">Back to Movies</a></p>
+</div>
+{% endblock %}
