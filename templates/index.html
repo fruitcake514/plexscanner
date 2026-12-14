@@ -1,0 +1,412 @@
+{% extends "base.html" %}
+
+{% block title %}TV Shows - PlexiTrack{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-3xl font-bold text-white"><i class="bi bi-tv mr-2"></i> TV Shows</h1>
+        <button id="scan-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg flex items-center">
+            <i class="bi bi-arrow-clockwise mr-2"></i>
+            <span id="scan-btn-text">Scan TV Shows</span>
+        </button>
+    </div>
+
+    <!-- Scan Progress Bar -->
+    <div id="progress-container" class="hidden mb-6">
+        <div class="flex justify-between mb-1">
+            <span id="scan-status" class="text-sm font-medium text-gray-400"></span>
+            <span id="scan-percentage" class="text-sm font-medium text-gray-400">0%</span>
+        </div>
+        <div class="w-full bg-gray-700 rounded-full h-2.5">
+            <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+        </div>
+        <div class="flex justify-between mt-1">
+            <span id="scan-details" class="text-sm text-gray-500"></span>
+            <button id="stop-scan-btn" class="text-red-500 hover:text-red-700 text-sm">Stop Scan</button>
+        </div>
+    </div>
+
+    <!-- Show Counts -->
+    <div class="mb-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-white">
+        <div class="bg-gray-800 p-4 rounded-lg text-center">
+            <h2 class="text-2xl font-bold">{{ total_shows }}</h2>
+            <p class="text-gray-400">Total Shows</p>
+        </div>
+        <div class="bg-gray-800 p-4 rounded-lg text-center">
+            <h2 class="text-2xl font-bold text-green-500">{{ complete_shows }}</h2>
+            <p class="text-gray-400">Complete Shows</p>
+        </div>
+        <div class="bg-gray-800 p-4 rounded-lg text-center">
+            <h2 class="text-2xl font-bold text-red-500">{{ incomplete_shows }}</h2>
+            <p class="text-gray-400">Incomplete Shows</p>
+        </div>
+        <div class="bg-gray-800 p-4 rounded-lg text-center">
+            <h2 class="text-2xl font-bold text-yellow-500">{{ unknown_shows }}</h2>
+            <p class="text-gray-400">Unknown Shows</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="mb-6 flex flex-wrap gap-4 items-center">
+        <div class="relative flex-grow">
+            <input type="text" id="search-input" placeholder="Search shows..." class="w-full bg-gray-800 border border-gray-700 rounded-lg py-2 px-4 text-white focus:outline-none focus:border-blue-500">
+            <i class="bi bi-search absolute right-4 top-2.5 text-gray-500"></i>
+        </div>
+        <div class="flex gap-2">
+            <button data-filter="all" class="filter-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg">All</button>
+            <button data-filter="Incomplete" class="filter-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg">Incomplete</button>
+            <button data-filter="Complete" class="filter-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg">Complete</button>
+            <button data-filter="Unknown" class="filter-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg">Unknown</button>
+        </div>
+    </div>
+
+    <!-- TV Show Grid -->
+    <div id="show-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+        {% for title, data in results.items() %}
+            {% if not title.startswith('_') and title not in ignored %}
+            <div class="show-card bg-gray-800 rounded-lg shadow-lg overflow-hidden" data-title="{{ title }}" data-status="{{ data.status }}">
+                <img src="{{ data.poster_url }}" alt="{{ title }}" class="w-full h-auto object-cover cursor-pointer" onerror="this.onerror=null;this.src='https://via.placeholder.com/500x750.png?text=No+Poster';" data-show-title="{{ title }}">
+                <div class="p-4">
+                    <h3 class="font-bold text-lg text-white">{{ title }}</h3>
+                    <p class="text-sm text-gray-400">{{ data.series_status }}</p>
+                    <span class="inline-block px-2 py-1 text-xs font-semibold rounded-full mt-2 
+                        {% if data.status == 'Complete' %}bg-green-600 text-green-100
+                        {% elif data.status == 'Incomplete' %}bg-red-600 text-red-100
+                        {% else %}bg-gray-600 text-gray-100{% endif %}">
+                        {{ data.status }}
+                    </span>
+                    <button class="ignore-btn mt-2 w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-1 px-2 rounded-lg text-xs" data-title="{{ title }}">
+                        <i class="bi bi-eye-slash mr-1"></i> Ignore
+                    </button>
+                </div>
+            </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Show Details Modal -->
+<div id="show-details-modal" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 hidden">
+    <div class="bg-gray-800 rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto relative">
+        <button id="close-modal-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white"><i class="bi bi-x-lg"></i></button>
+        <div id="modal-content" class="p-6">
+            <!-- Content will be loaded here via JavaScript -->
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let scanInProgress = false;
+    let statusCheckInterval;
+
+    function updateScanUI(isScanning) {
+        const scanBtn = document.getElementById('scan-btn');
+        const scanBtnText = document.getElementById('scan-btn-text');
+        const progressContainer = document.getElementById('progress-container');
+
+        if (isScanning) {
+            scanBtn.disabled = true;
+            scanBtnText.textContent = 'Scanning...';
+            scanBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            progressContainer.classList.remove('hidden');
+        } else {
+            scanBtn.disabled = false;
+            scanBtnText.textContent = 'Scan TV Shows';
+            scanBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            progressContainer.classList.add('hidden');
+        }
+    }
+
+    function checkScanStatus() {
+        if (!scanInProgress) return;
+
+        fetch('/scan-status')
+            .then(res => res.json())
+            .then(data => {
+                const progressBar = document.getElementById('progress-bar');
+                const scanStatus = document.getElementById('scan-status');
+                const scanPercentage = document.getElementById('scan-percentage');
+                const scanDetails = document.getElementById('scan-details');
+                const stopScanBtn = document.getElementById('stop-scan-btn');
+
+                progressBar.style.width = data.progress + '%';
+                scanPercentage.textContent = Math.round(data.progress) + '%';
+
+                let statusMsg = data.status_message;
+                if (data.current_show && !data.stop_requested) {
+                    statusMsg += ` (${data.processed_shows}/${data.total_shows})`;
+                }
+                if (data.elapsed_time) {
+                    scanDetails.textContent = `Running for ${data.elapsed_time}`;
+                }
+                scanStatus.textContent = statusMsg;
+
+                if (data.stop_requested) {
+                    stopScanBtn.disabled = true;
+                    stopScanBtn.textContent = 'Stopping...';
+                }
+
+                if (!data.in_progress) {
+                    clearInterval(statusCheckInterval);
+                    scanInProgress = false;
+                    if (data.stop_requested) {
+                        scanStatus.textContent = 'Scan stopped. Reloading...';
+                    } else if (data.progress >= 100) {
+                        scanStatus.textContent = 'Scan complete! Reloading...';
+                    } else {
+                        scanStatus.textContent = 'Scan finished. Reloading...';
+                    }
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 2000);
+                }
+            })
+            .catch(err => {
+                console.error('Scan status check error:', err);
+                clearInterval(statusCheckInterval);
+                scanInProgress = false;
+                updateScanUI(false);
+                alert("An error occurred while checking the scan status.");
+            });
+    }
+
+    function runScan() {
+        if (scanInProgress) return;
+
+        fetch('/scan')
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    scanInProgress = true;
+                    updateScanUI(true);
+                    statusCheckInterval = setInterval(checkScanStatus, 1000);
+                } else {
+                    alert(data.error || 'Scan failed to start.');
+                }
+            })
+            .catch(err => {
+                console.error('Fetch error:', err);
+                alert('Failed to run scan.');
+            });
+    }
+
+    function stopScan() {
+        if (!scanInProgress) return;
+
+        if (!confirm('Are you sure you want to stop the scan? Progress so far will be saved.')) {
+            return;
+        }
+
+        fetch('/stop-scan')
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    const scanStatus = document.getElementById('scan-status');
+                    scanStatus.textContent = 'Stopping scan... Saving results...';
+                    document.getElementById('stop-scan-btn').disabled = true;
+                } else {
+                    alert(data.error || 'Failed to stop scan.');
+                }
+            })
+            .catch(err => {
+                console.error('Fetch error:', err);
+                alert('Failed to stop scan.');
+            });
+    }
+
+    // Filtering and Searching
+    function applyFilters() {
+        const searchTerm = document.getElementById('search-input').value.toLowerCase();
+        const activeFilterButton = document.querySelector('.filter-btn.bg-blue-600');
+        const activeFilter = activeFilterButton ? activeFilterButton.dataset.filter : 'all'; // Default to 'all'
+
+        document.querySelectorAll('.show-card').forEach(card => {
+            const title = card.dataset.title.toLowerCase();
+            const status = card.dataset.status;
+
+            const matchesSearch = title.includes(searchTerm);
+            let matchesFilter = false;
+
+            if (activeFilter === 'all') {
+                matchesFilter = true;
+            } else if (activeFilter === 'Unknown') {
+                matchesFilter = status !== 'Complete' && status !== 'Incomplete';
+            } else {
+                matchesFilter = status === activeFilter;
+            }
+
+            if (matchesSearch && matchesFilter) {
+                card.classList.remove('hidden');
+            } else {
+                card.classList.add('hidden');
+            }
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        // Scan button listeners
+        document.getElementById('scan-btn').addEventListener('click', runScan);
+        document.getElementById('stop-scan-btn').addEventListener('click', stopScan);
+
+        // Filter button listeners
+        document.querySelectorAll('.filter-btn').forEach(button => {
+            button.addEventListener('click', function() {
+                document.querySelectorAll('.filter-btn').forEach(btn => {
+                    btn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                    btn.classList.add('bg-gray-700', 'hover:bg-gray-600');
+                });
+                this.classList.remove('bg-gray-700', 'hover:bg-gray-600');
+                this.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                applyFilters();
+            });
+        });
+
+        // Search input listener
+        document.getElementById('search-input').addEventListener('keyup', applyFilters);
+
+        // Initial filter application
+        // Set the 'All' button as active on initial load
+        const allFilterButton = document.querySelector('.filter-btn[data-filter="all"]');
+        if (allFilterButton) {
+            allFilterButton.classList.remove('bg-gray-700', 'hover:bg-gray-600');
+            allFilterButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+        }
+        applyFilters();
+
+        // Modal functionality
+        const showDetailsModal = document.getElementById('show-details-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const modalContent = document.getElementById('modal-content');
+
+        document.querySelectorAll('.show-card img').forEach(img => {
+            img.addEventListener('click', function() {
+                const title = this.dataset.showTitle;
+                // Fetch the rendered HTML for the show details
+                fetch(`/show/${encodeURIComponent(title)}`)
+                    .then(response => response.text())
+                    .then(html => {
+                        // Extract only the content within the main block of show_details.html
+                        const parser = new DOMParser();
+                        const doc = parser.parseFromString(html, 'text/html');
+                        const contentDiv = doc.querySelector('#show-details-content'); // Assuming an ID for the main content div in show_details.html
+                        if (contentDiv) {
+                            modalContent.innerHTML = contentDiv.innerHTML;
+                            initializeSeasonCollapsing(); // Initialize collapsing for new content
+                            
+                            // Initialize ignore button in modal
+                            const ignoreShowBtn = document.getElementById('ignore-show-btn');
+                            if (ignoreShowBtn) {
+                                ignoreShowBtn.addEventListener('click', function() {
+                                    const titleToIgnore = this.dataset.title; // Get title from data-title attribute
+                                    if (confirm(`Are you sure you want to ignore "${titleToIgnore}"? It will be hidden from this list and skipped during future scans.`)) {
+                                        fetch(`/ignore/${encodeURIComponent(titleToIgnore)}`)
+                                            .then(response => response.json())
+                                            .then(data => {
+                                                if (data.success) {
+                                                    alert(`"${titleToIgnore}" has been ignored.`);
+                                                    // Close modal and reload the main TV shows page
+                                                    const showDetailsModal = document.getElementById('show-details-modal');
+                                                    showDetailsModal.classList.add('hidden');
+                                                    document.body.style.overflow = '';
+                                                    window.location.href = '/'; // Redirect to main TV shows page
+                                                } else {
+                                                    alert(`Failed to ignore "${titleToIgnore}": ${data.error || 'Unknown error'}`);
+                                                }
+                                            })
+                                            .catch(error => {
+                                                console.error('Error ignoring show:', error);
+                                                alert(`An error occurred while trying to ignore "${titleToIgnore}".`);
+                                            });
+                                    }
+                                });
+                            }
+
+                            // Initialize fixMatch form in modal
+                            const fixMatchForm = modalContent.querySelector('form');
+                            if (fixMatchForm) {
+                                fixMatchForm.addEventListener('submit', function(event) {
+                                    fixMatch(event, title); // Pass the title to the fixMatch function
+                                });
+                            }
+
+                        } else {
+                            modalContent.innerHTML = html; // Fallback if ID not found
+                            initializeSeasonCollapsing(); // Initialize collapsing for new content
+                        }
+                        showDetailsModal.classList.remove('hidden');
+                        document.body.style.overflow = 'hidden'; // Prevent scrolling
+                    })
+                    .catch(error => {
+                        console.error('Error fetching show details:', error);
+                        alert('Error loading show details.');
+                    });
+            });
+        });
+
+        closeModalBtn.addEventListener('click', function() {
+            showDetailsModal.classList.add('hidden');
+            modalContent.innerHTML = ''; // Clear content when closing
+            document.body.style.overflow = ''; // Restore scrolling
+        });
+
+        // Close modal if clicked outside content
+        showDetailsModal.addEventListener('click', function(event) {
+            if (event.target === showDetailsModal) {
+                showDetailsModal.classList.add('hidden');
+                modalContent.innerHTML = '';
+                document.body.style.overflow = '';
+            }
+        });
+
+        // Function to initialize season collapsing
+        function initializeSeasonCollapsing() {
+            document.querySelectorAll('.season-header').forEach(button => {
+                button.addEventListener('click', function() {
+                    const seasonEpisodes = this.nextElementSibling;
+                    const toggleIcon = this.querySelector('.season-toggle-icon i');
+                    
+                    if (seasonEpisodes.classList.contains('hidden')) {
+                        seasonEpisodes.classList.remove('hidden');
+                        toggleIcon.classList.remove('bi-chevron-right');
+                        toggleIcon.classList.add('bi-chevron-down');
+                    } else {
+                        seasonEpisodes.classList.add('hidden');
+                        toggleIcon.classList.remove('bi-chevron-down');
+                        toggleIcon.classList.add('bi-chevron-right');
+                    }
+                });
+            });
+        }
+
+        // Ignore button functionality
+        document.querySelectorAll('.ignore-btn').forEach(button => {
+            button.addEventListener('click', function(event) {
+                event.stopPropagation(); // Prevent modal from opening
+                const titleToIgnore = this.dataset.title;
+                if (confirm(`Are you sure you want to ignore "${titleToIgnore}"? It will be hidden from this list and skipped during future scans.`)) {
+                    fetch(`/ignore/${encodeURIComponent(titleToIgnore)}`)
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                const cardToHide = this.closest('.show-card');
+                                if (cardToHide) {
+                                    cardToHide.remove(); // Remove the card from the DOM
+                                }
+                                alert(`"${titleToIgnore}" has been ignored.`);
+                            } else {
+                                alert(`Failed to ignore "${titleToIgnore}": ${data.error || 'Unknown error'}`);
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error ignoring show:', error);
+                            alert(`An error occurred while trying to ignore "${titleToIgnore}".`);
+                        });
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,5 @@
+flask>=2.0.0
+plexapi>=4.13.0
+requests>=2.25.0
+qbittorrent-api>=2026.8.0
+APScheduler>=3.0.0

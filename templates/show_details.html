@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} - PlexiTrack{% endblock %}
+
+{% block content %}
+<div id="show-details-content" class="container mx-auto px-4">
+    <!-- Show header with backdrop -->
+    {% if show.backdrop_path %}
+    <div class="relative rounded-lg overflow-hidden h-64 md:h-96 bg-cover bg-center"
+         style="background-image: url('https://image.tmdb.org/t/p/original{{ show.backdrop_path }}');">
+        <div class="absolute inset-0 bg-black bg-opacity-60"></div>
+        <div class="relative h-full flex flex-col justify-end p-6 md:p-8">
+            <h1 class="text-3xl md:text-5xl font-bold text-white">{{ title }}</h1>
+            <div class="mt-2 flex items-center gap-4">
+                <span class="px-3 py-1 rounded-full text-sm font-semibold 
+                {% if show.status == 'Complete' %}bg-green-600 text-green-100
+                {% elif show.status == 'Incomplete' %}bg-red-600 text-red-100
+                {% else %}bg-gray-600 text-gray-100{% endif %}">
+                {{ show.status }} - {{ show.series_status }}
+            </span>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="py-8">
+        <h1 class="text-4xl font-bold text-white">{{ title }}</h1>
+        <div class="mt-2 flex items-center gap-4">
+            <span class="px-3 py-1 rounded-full text-sm font-semibold 
+                {% if show.status == 'Complete' %}bg-green-600 text-green-100
+                {% elif show.status == 'Incomplete' %}bg-red-600 text-red-100
+                {% else %}bg-gray-600 text-gray-100{% endif %}">
+                {{ show.status }} - {{ show.series_status }}
+            </span>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mt-8">
+        <!-- Left Column: Poster and metadata -->
+        <div class="md:col-span-1 space-y-6">
+            {% if show.poster_url %}
+            <img src="{{ show.poster_url }}" alt="{{ title }} Poster" class="rounded-lg shadow-lg w-full">
+            {% endif %}
+
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+                <h3 class="font-bold text-lg text-white mb-4 border-b border-gray-700 pb-2">Details</h3>
+                <div class="grid grid-cols-2 gap-4 text-center">
+                    <div class="meta-item">
+                        <div class="text-2xl font-bold">{{ show.first_air_date.split('-')[0] if show.first_air_date else 'N/A' }}</div>
+                        <div class="text-sm text-gray-400">Year</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="text-2xl font-bold">{{ show.number_of_seasons or 'N/A' }}</div>
+                        <div class="text-sm text-gray-400">Seasons</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="text-2xl font-bold">{{ show.number_of_episodes or 'N/A' }}</div>
+                        <div class="text-sm text-gray-400">Episodes</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="text-2xl font-bold">{{ "%.1f"|format(show.vote_average) if show.vote_average else 'N/A' }}</div>
+                        <div class="text-sm text-gray-400">Rating</div>
+                    </div>
+                </div>
+                {% if show.networks %}
+                <div class="mt-4 pt-4 border-t border-gray-700">
+                    <h4 class="font-semibold text-gray-400">Networks</h4>
+                    <p class="text-white">{{ show.networks|join(', ') }}</p>
+                </div>
+                {% endif %}
+                {% if show.genres %}
+                <div class="mt-4 pt-4 border-t border-gray-700">
+                    <h4 class="font-semibold text-gray-400">Genres</h4>
+                    <div class="flex flex-wrap gap-2 mt-2">
+                        {% for genre in show.genres %}
+                        <span class="bg-gray-700 text-gray-300 px-2 py-1 rounded-full text-xs">{{ genre }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Right Column: Overview and Episodes -->
+        <div class="md:col-span-2 space-y-6">
+            {% if show.overview %}
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg">
+                <h3 class="font-bold text-lg text-white mb-2">Overview</h3>
+                <p class="text-gray-300">{{ show.overview }}</p>
+            </div>
+            {% endif %}
+
+            <div class="bg-gray-800 rounded-lg shadow-lg">
+                <div class="p-4 flex justify-between items-center border-b border-gray-700">
+                    <h3 class="font-bold text-lg text-white">Episodes</h3>
+                    <div>
+                        {% if missing_episodes_count > 0 %}
+                        <span class="px-2 py-1 text-xs font-semibold rounded-full bg-yellow-600 text-yellow-100">{{ missing_episodes_count }} missing</span>
+                        {% else %}
+                        <span class="px-2 py-1 text-xs font-semibold rounded-full bg-green-600 text-green-100">Complete</span>
+                        {% endif %}
+                        {% if future_episodes_count > 0 %}
+                        <span class="px-2 py-1 text-xs font-semibold rounded-full bg-blue-600 text-blue-100 ml-2">{{ future_episodes_count }} upcoming</span>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                <div class="p-4 space-y-2">
+                    {% if seasons %}
+                        {% for season_num, season in seasons.items()|sort %}
+                        <div>
+                            <button class="season-header w-full text-left p-3 bg-gray-700 hover:bg-gray-600 rounded-lg focus:outline-none flex justify-between items-center">
+                                <span class="font-semibold">{{ season.name or 'Season ' + season_num|string }}</span>
+                                <span class="text-sm text-gray-400 season-toggle-icon"><i class="bi bi-chevron-right"></i></span>
+                            </button>
+                            <div class="season-episodes mt-2 space-y-1 pl-4 border-l-2 border-gray-600 hidden">
+                                {% if season.episodes %}
+                                    {% for episode_num, episode in season.episodes.items()|sort(attribute='1.episode_number') %}
+                                        {% set is_owned = episode.exists_in_plex %}
+                                        {% set is_grabbed = episode.grabbed %}
+                                        {% set has_air_date = episode.air_date %}
+                                        {% set is_aired = (has_air_date and (has_air_date|strptime('%Y-%m-%d') < now)) %}
+                                        {% set is_missing = not is_owned and not is_grabbed and is_aired %}
+                                        {% set is_future = not is_owned and not is_grabbed and has_air_date and not is_aired %}
+                                        {% set is_no_release_date = not is_owned and not is_grabbed and not has_air_date %}
+
+                                        <div class="flex items-center p-2 rounded-md {% if is_missing %}bg-red-900/50{% elif is_owned %}bg-green-900/50{% elif is_grabbed %}bg-yellow-900/50{% elif is_future %}bg-blue-900/50{% elif is_no_release_date %}bg-gray-900/50{% endif %}">
+                                            <div class="w-12 text-sm text-gray-400">S{{ "%02d"|format(season_num|int) }}E{{ "%02d"|format(episode_num|int) }}</div>
+                                            <div class="flex-grow">
+                                                <p class="font-semibold text-white">{{ episode.name }}</p>
+                                                <p class="text-xs text-gray-400">{{ episode.air_date }}</p>
+                                            </div>
+                                            <div class="text-xs font-semibold">
+                                                {% if is_missing %}
+                                                    <a href="{{ url_for('search', query=title + ' S' + '%02d'|format(season_num|int) + 'E' + '%02d'|format(episode_num|int)) }}" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1 px-2 rounded-lg text-xs flex items-center justify-center">
+                                                        <i class="bi bi-search mr-1"></i> Search
+                                                    </a>
+                                                {% elif is_owned %}<span class="text-green-400">Owned</span>
+                                                {% elif is_grabbed %}<span class="text-yellow-400">Grabbed</span>
+                                                {% elif is_future %}<span class="text-blue-400">Upcoming</span>
+                                                {% elif is_no_release_date %}<span class="text-gray-400">No release date</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                {% else %}
+                                <p class="text-gray-400 text-sm p-2">No episode information available.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                    <div class="text-center py-8">
+                        <i class="bi bi-check-circle-fill text-green-500 text-4xl"></i>
+                        <h4 class="mt-3 font-bold text-white">No Missing Episodes</h4>
+                        <p class="text-gray-400">This show is complete in your library.</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Season toggle functionality
+    const seasonHeaders = document.querySelectorAll('.season-header');
+    seasonHeaders.forEach(header => {
+        header.addEventListener('click', function() {
+            const episodes = this.nextElementSibling;
+            const icon = this.querySelector('.season-toggle-icon i');
+            
+            if (episodes.classList.contains('hidden')) {
+                episodes.classList.remove('hidden');
+                icon.classList.remove('bi-chevron-right');
+                icon.classList.add('bi-chevron-down');
+            } else {
+                episodes.classList.add('hidden');
+                icon.classList.remove('bi-chevron-down');
+                icon.classList.add('bi-chevron-right');
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

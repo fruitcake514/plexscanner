@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - PlexiTrack{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-8">
+    <h1 class="text-3xl font-bold text-white mb-6"><i class="bi bi-gear mr-2"></i> Settings</h1>
+
+    <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+        <form action="{{ url_for('save_settings') }}" method="POST">
+            <div class="mb-5">
+                <h2 class="text-xl font-semibold text-white mb-4 border-b border-gray-700 pb-2">Plex Settings</h2>
+                <div class="mb-4">
+                    <label for="plex_url" class="block text-gray-300 text-sm font-bold mb-2">Plex URL:</label>
+                    <input type="text" id="plex_url" name="plex_url" value="{{ config.plex.url }}" required
+                           class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                </div>
+                <div class="mb-4">
+                    <label for="plex_token" class="block text-gray-300 text-sm font-bold mb-2">Plex Token:</label>
+                    <input type="text" id="plex_token" name="plex_token" value="{{ config.plex.token }}" required
+                           class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                </div>
+                <div class="mb-4">
+                    <label for="plex_library_id" class="block text-gray-300 text-sm font-bold mb-2">Plex TV Show Library Name:</label>
+                    <input type="text" id="plex_library_id" name="plex_library_id" value="{{ config.plex.library_section }}" required
+                           class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                </div>
+            </div>
+
+            <div class="mb-5">
+                <h2 class="text-xl font-semibold text-white mb-4 border-b border-gray-700 pb-2">TMDb Settings</h2>
+                <div class="mb-4">
+                    <label for="tmdb_api_key" class="block text-gray-300 text-sm font-bold mb-2">TMDb API Key:</label>
+                    <input type="text" id="tmdb_api_key" name="tmdb_api_key" value="{{ config.tmdb.api_key }}" required
+                           class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                </div>
+            </div>
+
+            <div class="mb-5">
+                <h2 class="text-xl font-semibold text-white mb-4 border-b border-gray-700 pb-2">Download Client Settings</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="mb-4">
+                        <label for="min_quality" class="block text-gray-300 text-sm font-bold mb-2">Minimum Quality:</label>
+                        <input type="text" id="min_quality" name="min_quality" value="{{ config.download_client.min_quality }}"
+                               class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                    </div>
+                    <div class="mb-4">
+                        <label for="max_quality" class="block text-gray-300 text-sm font-bold mb-2">Maximum Quality:</label>
+                        <input type="text" id="max_quality" name="max_quality" value="{{ config.download_client.max_quality }}"
+                               class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                    </div>
+                    <div class="mb-4">
+                        <label for="codec" class="block text-gray-300 text-sm font-bold mb-2">Preferred Codec:</label>
+                        <input type="text" id="codec" name="codec" value="{{ config.download_client.codec }}"
+                               class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                    </div>
+                    <div class="mb-4">
+                        <label for="min_seeders" class="block text-gray-300 text-sm font-bold mb-2">Minimum Seeders:</label>
+                        <input type="number" id="min_seeders" name="min_seeders" value="{{ config.download_client.min_seeders }}"
+                               class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-5">
+                <h2 class="text-xl font-semibold text-white mb-4 border-b border-gray-700 pb-2">Prowlarr Settings</h2>
+                <div class="flex items-center mb-4">
+                    <div class="flex-grow">
+                        <label for="prowlarr_url" class="block text-gray-300 text-sm font-bold mb-2">Prowlarr URL:</label>
+                        <input type="text" id="prowlarr_url" name="prowlarr_url" value="{{ config.prowlarr.url }}"
+                               class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                    </div>
+                    <button type="button" id="test-prowlarr" class="ml-4 mt-5 bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg">Test</button>
+                </div>
+                <div class="mb-4">
+                    <label for="prowlarr_api_key" class="block text-gray-300 text-sm font-bold mb-2">Prowlarr API Key:</label>
+                    <input type="text" id="prowlarr_api_key" name="prowlarr_api_key" value="{{ config.prowlarr.api_key }}"
+                           class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                </div>
+                <div id="prowlarr-test-result" class="text-sm mt-2"></div>
+            </div>
+
+            <div class="mb-5">
+                <h2 class="text-xl font-semibold text-white mb-4 border-b border-gray-700 pb-2">qBittorrent Settings</h2>
+                <div class="flex items-center mb-4">
+                    <div class="flex-grow">
+                        <label for="qbittorrent_host" class="block text-gray-300 text-sm font-bold mb-2">qBittorrent Host:</label>
+                        <input type="text" id="qbittorrent_host" name="qbittorrent_host" value="{{ config.qbittorrent.host }}"
+                               class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                    </div>
+                    <button type="button" id="test-qbittorrent" class="ml-4 mt-5 bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg">Test</button>
+                </div>
+                <div class="mb-4">
+                    <label for="qbittorrent_port" class="block text-gray-300 text-sm font-bold mb-2">qBittorrent Port:</label>
+                    <input type="number" id="qbittorrent_port" name="qbittorrent_port" value="{{ config.qbittorrent.port }}"
+                           class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                </div>
+                <div class="mb-4">
+                    <label for="qbittorrent_api_key" class="block text-gray-300 text-sm font-bold mb-2">qBittorrent API Key:</label>
+                    <input type="password" id="qbittorrent_api_key" name="qbittorrent_api_key" value="{{ config.qbittorrent.api_key }}"
+                           class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                </div>
+                <div id="qbittorrent-test-result" class="text-sm mt-2"></div>
+            </div>
+
+            <div class="mb-5">
+                <h2 class="text-xl font-semibold text-white mb-4 border-b border-gray-700 pb-2">Scheduler Settings</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <h3 class="text-lg font-medium text-white mb-2">TV Show Scan</h3>
+                        <div class="flex items-center mb-2">
+                            <input type="checkbox" id="tv_scan_schedule_enabled" name="tv_scan_schedule_enabled" 
+                                   class="form-checkbox h-5 w-5 text-blue-600 bg-gray-900 border-gray-700 rounded focus:ring-blue-500"
+                                   {% if config.scheduler.tv_scan_schedule.enabled %}checked{% endif %}>
+                            <label for="tv_scan_schedule_enabled" class="ml-2 text-gray-300">Enable scheduled scan</label>
+                        </div>
+                        <div>
+                            <label for="tv_scan_interval" class="block text-gray-300 text-sm font-bold mb-2">Scan interval (hours):</label>
+                            <input type="number" id="tv_scan_interval" name="tv_scan_interval" 
+                                   value="{{ config.scheduler.tv_scan_schedule.interval_hours }}" min="1"
+                                   class="shadow appearance-none border border-gray-700 rounded w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between">
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg focus:outline-none focus:shadow-outline">
+                    Save Settings
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('test-prowlarr').addEventListener('click', function() {
+        const resultDiv = document.getElementById('prowlarr-test-result');
+        resultDiv.textContent = 'Testing...';
+        fetch('/test_prowlarr_connection', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                url: document.getElementById('prowlarr_url').value,
+                api_key: document.getElementById('prowlarr_api_key').value
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                resultDiv.textContent = 'Connection successful!';
+                resultDiv.classList.remove('text-red-500');
+                resultDiv.classList.add('text-green-500');
+            } else {
+                resultDiv.textContent = `Connection failed: ${data.error}`;
+                resultDiv.classList.remove('text-green-500');
+                resultDiv.classList.add('text-red-500');
+            }
+        });
+    });
+
+    document.getElementById('test-qbittorrent').addEventListener('click', function() {
+        const resultDiv = document.getElementById('qbittorrent-test-result');
+        resultDiv.textContent = 'Testing...';
+        fetch('/test_qbittorrent_connection', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                host: document.getElementById('qbittorrent_host').value,
+                port: document.getElementById('qbittorrent_port').value,
+                api_key: document.getElementById('qbittorrent_api_key').value
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                resultDiv.textContent = 'Connection successful!';
+                resultDiv.classList.remove('text-red-500');
+                resultDiv.classList.add('text-green-500');
+            } else {
+                resultDiv.textContent = `Connection failed: ${data.error}`;
+                resultDiv.classList.remove('text-green-500');
+                resultDiv.classList.add('text-red-500');
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+
+{% block title %}Search - PlexiTrack{% endblock %}
+
+{% block content %}
+<div class="container mx-auto px-4 py-8">
+    <h1 class="text-3xl font-bold text-white mb-6"><i class="bi bi-search mr-2"></i> Search</h1>
+
+    <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+        <form id="search-form">
+            <div class="flex">
+                <input type="text" id="search-query" name="query" class="shadow appearance-none border border-gray-700 rounded-l w-full py-2 px-3 bg-gray-900 text-white leading-tight focus:outline-none focus:shadow-outline focus:border-blue-500" placeholder="Search for a show or movie...">
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-r focus:outline-none focus:shadow-outline">
+                    Search
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div id="search-results" class="mt-8">
+        <table class="min-w-full bg-gray-800 rounded-lg shadow-lg">
+            <thead>
+                <tr class="border-b border-gray-700">
+                    <th class="py-2 px-4 text-left text-white">Title</th>
+                    <th class="py-2 px-4 text-left text-white">Seeders</th>
+                    <th class="py-2 px-4 text-left text-white">Size (GB)</th>
+                    <th class="py-2 px-4 text-left text-white">Resolution</th>
+                    <th class="py-2 px-4 text-left text-white">Codec</th>
+                    <th class="py-2 px-4 text-left text-white">Category</th>
+                    <th class="py-2 px-4 text-left text-white">Owned</th>
+                    <th class="py-2 px-4 text-left text-white"></th>
+                </tr>
+            </thead>
+            <tbody id="results-body">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const searchForm = document.getElementById('search-form');
+        const searchQuery = document.getElementById('search-query');
+        const searchButton = searchForm.querySelector('button[type="submit"]');
+        const resultsBody = document.getElementById('results-body');
+
+        // Populate search bar from URL query parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        const queryFromUrl = urlParams.get('query');
+        if (queryFromUrl) {
+            searchQuery.value = queryFromUrl;
+            performSearch(queryFromUrl);
+        }
+
+        searchForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const query = searchQuery.value;
+            performSearch(query);
+        });
+
+        function performSearch(query) {
+            // Show loading indicator
+            searchButton.disabled = true;
+            searchButton.innerHTML = `
+                <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Searching...
+            `;
+            resultsBody.innerHTML = '<tr><td colspan="8" class="text-center py-4">Searching...</td></tr>';
+
+            fetch(`/search_prowlarr?query=${query}`)
+                .then(response => response.json())
+                .then(data => {
+                    resultsBody.innerHTML = '';
+                    if (data.error) {
+                        resultsBody.innerHTML = `<tr><td colspan="8" class="text-red-500 text-center py-4">${data.error}</td></tr>`;
+                        return;
+                    }
+                    if (data.length === 0) {
+                        resultsBody.innerHTML = `<tr><td colspan="8" class="text-gray-400 text-center py-4">No results found.</td></tr>`;
+                        return;
+                    }
+                    data.forEach((result, index) => {
+                        const resultRow = document.createElement('tr');
+                        resultRow.className = 'border-b border-gray-700';
+                        resultRow.innerHTML = `
+                            <td class="py-2 px-4 text-white">${result.title}</td>
+                            <td class="py-2 px-4 text-white">${result.seeders}</td>
+                            <td class="py-2 px-4 text-white">${(result.size / 1073741824).toFixed(2)}</td>
+                            <td class="py-2 px-4 text-white">${result.resolution}</td>
+                            <td class="py-2 px-4 text-white">${result.codec}</td>
+                            <td class="py-2 px-4 text-white">${result.category}</td>
+                            <td class="py-2 px-4 text-white">${result.owned ? 'Yes' : 'No'}</td>
+                            <td class="py-2 px-4 text-white">${(result.magnetUrl || result.downloadUrl || result.link || result.guid) ? `<button class="bg-green-600 hover:bg-green-700 text-white font-bold py-1 px-2 rounded" data-link="${result.magnetUrl || result.downloadUrl || result.link || result.guid}" data-result-index="${index}">Download</button>` : ''}</td>
+                        `;
+                        resultsBody.appendChild(resultRow);
+                        
+                        // Store the result data for later use
+                        if (result.magnetUrl || result.downloadUrl || result.link || result.guid) {
+                            window.searchResults = window.searchResults || [];
+                            window.searchResults[index] = result;
+                        }
+                    });
+                })
+                .finally(() => {
+                    // Restore search button
+                    searchButton.disabled = false;
+                    searchButton.innerHTML = 'Search';
+                });
+        }
+
+        // Add event listener for download buttons
+        document.addEventListener('click', function(e) {
+            if (e.target.dataset.link) {
+                const link = e.target.dataset.link;
+                const resultIndex = parseInt(e.target.dataset.resultIndex);
+                const result = window.searchResults ? window.searchResults[resultIndex] : null;
+                const category = result ? (result.category) : null;
+                download(link, category, result ? result.title : null);
+            }
+        });
+
+        function download(link, category, title) {
+            fetch('/download', { 
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ 
+                    link: link,
+                    category: category,
+                    title: title 
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('Download started!');
+                } else {
+                    alert(`Error: ${data.error}`);
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}
