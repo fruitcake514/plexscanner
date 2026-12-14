@@ -204,7 +204,11 @@ def save_ignored_shows(ignored_list):
 
 def get_api_url(source, endpoint):
     if source == 'tmdb':
-        return f'https://api.themoviedb.org/3/{endpoint}?api_key={CONFIG["tmdb"]["api_key"]}'
+        base_url = f'https://api.themoviedb.org/3/{endpoint}'
+        # The endpoint may already contain a query string (e.g. search/movie?query=...).
+        # In that case api_key must be appended with '&' instead of '?'.
+        separator = '&' if '?' in endpoint else '?'
+        return f'{base_url}{separator}api_key={CONFIG["tmdb"]["api_key"]}'
     return None
 
 def get_tmdb_id(plex_show):
