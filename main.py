@@ -345,21 +345,33 @@ def search_tmdb_movies(query):
         return []
 
 def movie_has_release(tmdb_id):
-    """Check whether a movie has a digital/physical/streaming release (not just theaters).
+    """Check whether a movie has a digital/physical release that has already happened (not just theaters).
+
+    Uses the TMDb release_dates endpoint; release "types" 4 = Digital and 5 = Physical.
 
     Returns True/False, or None if the release information could not be fetched.
     """
-    url = get_api_url('tmdb', f'movie/{tmdb_id}/releases')
+    url = get_api_url('tmdb', f'movie/{tmdb_id}/release_dates')
     if not url:
         return None
     try:
         r = requests.get(url)
         r.raise_for_status()
-        releases = r.json()
-        for release in releases:
-            types = set(release.get('types') or [])
-            if types & {'digital', 'physical', 'streaming'}:
-                return True
+        data = r.json()
+        today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        for country in data.get('results', []):
+            for release in country.get('release_dates', []):
+                # type 4 = Digital, type 5 = Physical
+                if release.get('type') not in (4, 5):
+                    continue
+                release_date = release.get('release_date')
+                if not release_date:
+                    return True
+                try:
+                    if datetime.strptime(release_date[:10], '%Y-%m-%d') < today_start:
+                        return True
+                except (ValueError, TypeError):
+                    return True
         return False
     except:
         return None
