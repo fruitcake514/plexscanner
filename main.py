@@ -861,10 +861,16 @@ def add_movie():
     return redirect(url_for('movies'))
 
 
+def clean_host(host):
+    """Strip a leading http:// or https:// from a host string."""
+    if host and '://' in host:
+        return host.split('://', 1)[1]
+    return host
+
 def get_qbt_client():
     """Create a qBittorrent client authenticated with an API key."""
     return Client(
-        host=CONFIG['qbittorrent']['host'],
+        host=clean_host(CONFIG['qbittorrent']['host']),
         port=CONFIG['qbittorrent']['port'],
         api_key=CONFIG['qbittorrent']['api_key']
     )
@@ -1138,6 +1144,7 @@ def test_qbittorrent_connection():
     if not host or not port or not api_key:
         return jsonify({'success': False, 'error': 'Host, Port and API Key are required.'})
 
+    host = clean_host(host)
     try:
         response = requests.get(
             f'http://{host}:{port}/api/v2/app/version',
